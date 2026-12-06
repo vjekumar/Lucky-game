@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Good Luck Wheel</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at top, #1e1b4b, #090d16 75%);
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 20px;
+      gap: 16px;
+      text-align: center;
+    }
+    h1 {
+      font-size: 1.85rem;
+      letter-spacing: 0.5px;
+      color: #fde047;
+      text-shadow: 0 2px 12px rgba(250, 204, 21, 0.35);
+    }
+    .status-bar {
+      display: flex;
+      gap: 20px;
+      background: rgba(30, 41, 59, 0.8);
+      border: 1px solid #334155;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    .wheel-wrap {
+      position: relative;
+      width: 320px;
+      height: 320px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pointer {
+      position: absolute;
+      top: -10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 14px solid transparent;
+      border-right: 14px solid transparent;
+      border-top: 26px solid #facc15;
+      filter: drop-shadow(0 3px 6px rgba(0,0,0,0.6));
+      z-index: 10;
+    }
+    canvas {
+      border-radius: 50%;
+      box-shadow: 0 0 0 6px #334155, 0 14px 35px rgba(0, 0, 0, 0.65);
+      max-width: 100%;
+    }
+    .picker-label {
+      font-size: 0.9rem;
+      color: #cbd5e1;
+    }
+    .number-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      max-width: 340px;
+      width: 100%;
+    }
+    .num-btn {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 10px 0;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.15s, border-color 0.15s;
+    }
+    .num-btn:hover:not(:disabled) {
+      border-color: #facc15;
+      transform: translateY(-1px);
+    }
+    .num-btn.selected {
+      background: #facc15;
+      color: #0f172a;
+      border-color: #fef08a;
+    }
+    .num-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .action-btn {
+      background: linear-gradient(135deg, #f59e0b, #eab308);
+      color: #0f172a;
+      border: none;
+      padding: 12px 28px;
+      border-radius: 10px;
+      font-size: 1.05rem;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(245, 158, 11, 0.35);
+      transition: transform 0.12s, filter 0.15s;
+    }
+    .action-btn:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+    .action-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .result-box {
+      min-height: 58px;
+      max-width: 380px;
+      padding: 12px 18px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid #334155;
+      font-size: 1.05rem;
+      font-weight: 600;
+      line-height: 1.4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .win-lucky { border-color: #4ade80; color: #86efac; }
+    .win-luckier { border-color: #38bdf8; color: #7dd3fc; }
+    .win-luckiest { border-color: #facc15; color: #fef08a; }
+    .try-again { border-color: #fb7185; color: #fda4af; }
+  </style>
+</head>
+<body>
+  <h1>Good Luck Wheel</h1>
+
+  <div class="status-bar">
+    <div>Attempt: <span id="attemptText">1 of 3</span></div>
+    <div>Quoted: <span id="quotedText">7</span></div>
+  </div>
+
+  <div class="wheel-wrap">
+    <div class="pointer"></div>
+    <canvas id="wheel" width="320" height="320"></canvas>
+  </div>
+
+  <div class="picker-label">Quote your lucky number (1–12):</div>
+  <div class="number-grid" id="numberGrid"></div>
+
+  <button class="action-btn" id="spinBtn">Spin the Wheel</button>
+
+  <div class="result-box" id="resultBox">
+    Pick a number and spin to discover your luck today!
+  </div>
+
+  <script>
+    const canvas = document.getElementById("wheel");
+    const ctx = canvas.getContext("2d");
+    const numberGrid = document.getElementById("numberGrid");
+    const spinBtn = document.getElementById("spinBtn");
+    const attemptText = document.getElementById("attemptText");
+    const quotedText = document.getElementById("quotedText");
+    const resultBox = document.getElementById("resultBox");
+
+    const TOTAL_SLOTS = 12;
+    const ARC = (Math.PI * 2) / TOTAL_SLOTS;
+    const COLORS = [
+      "#ef4444", "#1e293b", "#dc2626", "#0f172a",
+      "#ef4444", "#1e293b", "#dc2626", "#0f172a",
+      "#ef4444", "#1e293b", "#dc2626", "#0f172a"
+    ];
+
+    let selectedNumber = 7;
+    let attempt = 1;
+    let rotation = 0; // radians
+    let isSpinning = false;
+    let roundFinished = false;
+
+    // Build 1–12 number selector buttons
+    for (let n = 1; n <= TOTAL_SLOTS; n++) {
+      const btn = document.createElement("button");
+      btn.className = "num-btn" + (n === selectedNumber ? " selected" : "");
+      btn.textContent = n;
+      btn.addEventListener("click", () => {
+        if (isSpinning || roundFinished) return;
+        selectedNumber = n;
+        quotedText.textContent = n;
+        document.querySelectorAll(".num-btn").forEach((b, idx) => {
+          b.classList.toggle("selected", idx + 1 === n);
+        });
+      });
+      numberGrid.appendChild(btn);
+    }
+
+    function drawWheel() {
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+      const radius = cx - 6;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < TOTAL_SLOTS; i++) {
+        // Slice 0 starts centered at top (-PI/2) when rotation = 0
+        const startAngle = rotation - Math.PI / 2 - ARC / 2 + i * ARC;
+        const endAngle = startAngle + ARC;
+
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, radius, startAngle, endAngle);
+        ctx.closePath();
+        ctx.fillStyle = COLORS[i];
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#facc15";
+        ctx.stroke();
+
+        // Draw number label
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(startAngle + ARC / 2);
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 20px system-ui, sans-serif";
+        ctx.fillText(String(i + 1), radius - 20, 7);
+        ctx.restore();
+      }
+
+      // Center hub
+      ctx.beginPath();
+      ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+      ctx.fillStyle = "#facc15";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#0f172a";
+      ctx.stroke();
+    }
+
+    function getLandedNumber(currentRotation) {
+      const normalized = ((-currentRotation % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const index = Math.floor((normalized + ARC / 2) / ARC) % TOTAL_SLOTS;
+      return index + 1;
+    }
+
+    function setControlsLocked(locked) {
+      document.querySelectorAll(".num-btn").forEach((b) => (b.disabled = locked));
+    }
+
+    function resetRound() {
+      attempt = 1;
+      roundFinished = false;
+      attemptText.textContent = "1 of 3";
+      spinBtn.textContent = "Spin the Wheel";
+      resultBox.className = "result-box";
+      resultBox.textContent = "New round! Quote a number and spin to turn your day lucky.";
+      setControlsLocked(false);
+    }
+
+    spinBtn.addEventListener("click", () => {
+      if (isSpinning) return;
+      if (roundFinished) {
+        resetRound();
+        return;
+      }
+
+      isSpinning = true;
+      spinBtn.disabled = true;
+      setControlsLocked(true);
+      resultBox.className = "result-box";
+      resultBox.textContent = `Spinning for ${selectedNumber}...`;
+
+      // Pick a random landing slot and spin 5 to 7 full turns
+      const targetIndex = Math.floor(Math.random() * TOTAL_SLOTS);
+      const extraSpins = (5 + Math.floor(Math.random() * 3)) * Math.PI * 2;
+      const targetOffset = -targetIndex * ARC;
+      const currentMod = rotation % (Math.PI * 2);
+      const delta = extraSpins + (targetOffset - currentMod);
+      const startRotation = rotation;
+      const endRotation = startRotation + delta;
+      const duration = 3200;
+      const startTime = performance.now();
+
+      function animate(now) {
+        const elapsed = now - startTime;
+        const t = Math.min(1, elapsed / duration);
+        // Cubic ease-out
+        const ease = 1 - Math.pow(1 - t, 3);
+        rotation = startRotation + (endRotation - startRotation) * ease;
+        drawWheel();
+
+        if (t < 1) {
+          requestAnimationFrame(animate);
+        } else {
+          rotation = endRotation;
+          drawWheel();
+          isSpinning = false;
+          spinBtn.disabled = false;
+          evaluateSpin();
+        }
+      }
+
+      requestAnimationFrame(animate);
+    });
+
+    function evaluateSpin() {
+      const landed = getLandedNumber(rotation);
+
+      if (landed === selectedNumber) {
+        roundFinished = true;
+        spinBtn.textContent = "Play Again";
+        if (attempt === 1) {
+          resultBox.className = "result-box win-lucky";
+          resultBox.textContent = `Landed on ${landed}! 1st try match — Your day will be LUCKY!`;
+        } else if (attempt === 2) {
+          resultBox.className = "result-box win-luckier";
+          resultBox.textContent = `Landed on ${landed}! 2nd try match — Your day will be LUCKIER!`;
+        } else {
+          resultBox.className = "result-box win-luckiest";
+          resultBox.textContent = `Landed on ${landed}! 3rd try match — Your day will be LUCKIEST!`;
+        }
+        return;
+      }
+
+      if (attempt < 3) {
+        attempt++;
+        attemptText.textContent = `${attempt} of 3`;
+        resultBox.className = "result-box try-again";
+        const nextTier = attempt === 2 ? "LUCKIER" : "LUCKIEST";
+        resultBox.textContent = `Landed on ${landed} (you quoted ${selectedNumber}). Spin again — match on try ${attempt} for a ${nextTier} day!`;
+        setControlsLocked(false);
+      } else {
+        roundFinished = true;
+        spinBtn.textContent = "Play Again to Turn Your Day Lucky";
+        resultBox.className = "result-box try-again";
+        resultBox.textContent = `Landed on ${landed}. Missed all 3 tries — play again to turn your day lucky!`;
+      }
+    }
+
+    drawWheel();
+  </script>
+</body>
+</html>
